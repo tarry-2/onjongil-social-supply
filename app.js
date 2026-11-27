@@ -795,6 +795,7 @@ function adminLogin(){
     showView('admin');
     try{renderProviders();}catch(e){}  // 공급처 잔액 카드 동적 생성
     try{loadBalances();}catch(e){}  // 진입 시 공급처 잔액 자동 로드
+    if(window._ondeskPendingTab){try{adminTab(window._ondeskPendingTab);}catch(e){}window._ondeskPendingTab=null;} // 온데스크 딥링크로 온 경우 그 탭으로
     toast('관리자 콘솔에 입장했습니다');
   }else{
     document.getElementById('adminErr').textContent='비밀번호가 올바르지 않습니다';
@@ -1612,3 +1613,33 @@ syncFromSupa();
 
 /* 초기 라우트 */
 if(typeof showView==="function")showView("store");
+
+/* 🛟 온데스크 딥링크 — ?ondesk=탭 (또는 #ondesk=탭) 으로 처리할 화면 직행.
+   관리자 탭(support 민원·status 주문현황 등)은 &k=관리자비번 일치 때만 바로 열고,
+   없으면 비번 모달을 띄운다(아무나 URL만으로 관리자 진입 못하게). */
+(function ondeskDeepLink(){
+  try{
+    var sp=new URLSearchParams(location.search);
+    var dest=sp.get('ondesk');
+    if(!dest){var hm=(location.hash||'').match(/ondesk=([\w.]+)/);if(hm)dest=hm[1];}
+    if(!dest)return;
+    var ADMIN={support:1,status:1,products:1,refer:1,notice:1}; // 관리자 콘솔 탭
+    var VIEW={store:1,catpage:1,order:1,reseller:1,wallet:1};
+    if(ADMIN[dest]){
+      var k=sp.get('k');
+      if(k&&typeof ADMIN_PW!=='undefined'&&k===ADMIN_PW){
+        if(typeof showView==='function')showView('admin');
+        try{if(typeof renderProviders==='function')renderProviders();}catch(e){}
+        try{if(typeof loadBalances==='function')loadBalances();}catch(e){}
+        if(typeof adminTab==='function')adminTab(dest);
+        try{if(typeof toast==='function')toast('온데스크에서 바로 이동했어요');}catch(e){}
+      }else if(typeof openAdmin==='function'){
+        window._ondeskPendingTab=dest; // 비번 입장 후 가려던 탭으로
+        openAdmin();
+      }
+    }else if(VIEW[dest]){
+      if(typeof showView==='function')showView(dest==='catpage'?'store':dest);
+      try{if(typeof toast==='function')toast('온데스크에서 바로 이동했어요');}catch(e){}
+    }
+  }catch(e){console.warn('[온데스크 딥링크]',e&&e.message);}
+})();
