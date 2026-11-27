@@ -791,16 +791,20 @@ function closeAdmin(){document.getElementById('adminModal').classList.remove('sh
 function adminLogin(){
   const pw=document.getElementById('adminPw').value.trim();
   if(pw===ADMIN_PW){
-    closeAdmin();
-    showView('admin');
-    try{renderProviders();}catch(e){}  // 공급처 잔액 카드 동적 생성
-    try{loadBalances();}catch(e){}  // 진입 시 공급처 잔액 자동 로드
-    if(window._ondeskPendingTab){try{adminTab(window._ondeskPendingTab);}catch(e){}window._ondeskPendingTab=null;} // 온데스크 딥링크로 온 경우 그 탭으로
+    enterSupplyAdmin(window._ondeskPendingTab);
+    window._ondeskPendingTab=null;
     toast('관리자 콘솔에 입장했습니다');
   }else{
     document.getElementById('adminErr').textContent='비밀번호가 올바르지 않습니다';
     const pwi=document.getElementById('adminPw');pwi.value='';pwi.focus();
   }
+}
+function enterSupplyAdmin(tab){
+  closeAdmin();
+  showView('admin');
+  try{renderProviders();}catch(e){}
+  try{loadBalances();}catch(e){}
+  if(tab)adminTab(tab);
 }
 function adminLogout(){showView('store');toast('관리자 콘솔에서 나왔습니다');}
 /* 모달 바깥 클릭 닫기 */
@@ -1614,9 +1618,26 @@ syncFromSupa();
 /* 초기 라우트 */
 if(typeof showView==="function")showView("store");
 
-/* 🛟 온데스크 딥링크 — ?ondesk=탭 (또는 #ondesk=탭) 으로 처리할 화면 직행.
-   관리자 탭(support 민원·status 주문현황 등)은 &k=관리자비번 일치 때만 바로 열고,
-   없으면 비번 모달을 띄운다(아무나 URL만으로 관리자 진입 못하게). */
+/* 온데스크는 서버가 검증하는 일회용 입장권으로 주문 관리 화면을 연다. */
+(async function redeemOndeskAdmin(){
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  if(!fragment.has('ondeskTicket'))return;
+  history.replaceState(null,'',location.pathname+location.search);
+  const ticket=fragment.get('ondeskTicket');
+  const desk=fragment.get('ondeskOrigin');
+  const origins=['https://zero.xn--zk5biyyw.com','https://oni.xn--zk5biyyw.com','https://jarvis-pro-iota.vercel.app'];
+  if(!origins.includes(desk)||!/^[a-f0-9]{64}$/.test(ticket))return;
+  try{
+    const response=await fetch(desk+'/api/admin-open?redeem=1&service=supply',{
+      method:'POST',
+      body:new URLSearchParams({ticket})
+    });
+    if(response.status!==204)throw new Error();
+    enterSupplyAdmin('status');
+  }catch(e){
+    toast('온데스크에서 열기를 다시 눌러주세요');
+  }
+})();
 (function ondeskDeepLink(){
   try{
     var sp=new URLSearchParams(location.search);
@@ -1626,17 +1647,8 @@ if(typeof showView==="function")showView("store");
     var ADMIN={support:1,status:1,products:1,refer:1,notice:1}; // 관리자 콘솔 탭
     var VIEW={store:1,catpage:1,order:1,reseller:1,wallet:1};
     if(ADMIN[dest]){
-      var k=sp.get('k');
-      if(k&&typeof ADMIN_PW!=='undefined'&&k===ADMIN_PW){
-        if(typeof showView==='function')showView('admin');
-        try{if(typeof renderProviders==='function')renderProviders();}catch(e){}
-        try{if(typeof loadBalances==='function')loadBalances();}catch(e){}
-        if(typeof adminTab==='function')adminTab(dest);
-        try{if(typeof toast==='function')toast('온데스크에서 바로 이동했어요');}catch(e){}
-      }else if(typeof openAdmin==='function'){
-        window._ondeskPendingTab=dest; // 비번 입장 후 가려던 탭으로
-        openAdmin();
-      }
+      window._ondeskPendingTab=dest;
+      openAdmin();
     }else if(VIEW[dest]){
       if(typeof showView==='function')showView(dest==='catpage'?'store':dest);
       try{if(typeof toast==='function')toast('온데스크에서 바로 이동했어요');}catch(e){}
